@@ -6,6 +6,7 @@ import { GooglePlayIcon } from '@/components/google-play-icon';
 import { AppTourPlayer } from '@/components/app-tour-player';
 import { LANGUAGE_GUIDES } from '@/lib/language-guides';
 import { DOWNLOAD_URL, GOOGLE_PLAY_URL } from '@/lib/site-content';
+import { GITHUB_REPOSITORIES_URL } from './github/github-link';
 import styles from './home.module.css';
 import { PRODUCT_FEATURES } from '@/lib/product-features';
 
@@ -473,6 +474,15 @@ export default function HomePage() {
             </svg>
             <span>X</span>
           </Link>
+          <a
+            href={GITHUB_REPOSITORIES_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Bantera repositories on GitHub"
+            className="text-gray-500 hover:text-orange-400 transition-colors"
+          >
+            GitHub
+          </a>
           <Link
             href="/faq"
             className="text-gray-500 hover:text-orange-400 transition-colors"
