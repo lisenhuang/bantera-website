@@ -26,7 +26,7 @@ export default async function RolePlayPage({ params }: { params: Promise<{ audio
         </div>
         <h1 className="mb-5 text-xl font-black tracking-tight">{audioTitle(audio.originalFileName)}</h1>
         {turns.length ? (
-          <RolePlayer key={audio.id} turns={turns} language={recognitionLanguage(audio.transcriptLanguageCode)}
+          <RolePlayer key={audio.id} turns={turns} wordTiming={audio.wordTiming} language={recognitionLanguage(audio.transcriptLanguageCode)}
             src={`/api/public-audio/${audio.id}/file`} />
         ) : <p>Role-play needs two or more timed lines. You can still practise with Shadowing.</p>}
       </div>

@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { dialogueTurns, lineMatch, lineTokens, recognitionLanguage } from "../src/lib/role-play.ts";
+import { dialogueTurns, lineMatch, lineTokens, scriptWords, recognitionLanguage } from "../src/lib/role-play.ts";
 import { listenForLine } from "../src/lib/role-play-listener.ts";
 import { playLine, timedTurn } from "../src/lib/role-play-audio.ts";
 
 function ready(script, spoken, lang = "en-NZ") {
-  return lineMatch(lineTokens(script, lang), lineTokens(spoken, lang)).ready;
+  return lineMatch(scriptWords(script, lang), lineTokens(spoken, lang)).ready;
 }
 
 test("dialogue uses ordered, non-empty long turns and clips overlap", () => {
@@ -17,8 +17,9 @@ test("dialogue uses ordered, non-empty long turns and clips overlap", () => {
   }
 });
 
-test("75% ordered coverage with a spoken ending, no advancement on a prefix or silence", () => {
-  assert.ok(ready("Could we meet tomorrow?", "could I meet tomorrow"));
+test("80% ordered word coverage advances without requiring the ending", () => {
+  assert.ok(!ready("Could we meet tomorrow?", "could I meet tomorrow"));
+  assert.ok(ready("Can we meet tomorrow morning?", "can we meet tomorrow"));
   assert.ok(!ready("Could we meet tomorrow?", "could we meet"));
   assert.ok(!ready("Could we meet tomorrow?", "meet we could tomorrow"));
   assert.ok(!ready("Yes", ""));
@@ -27,7 +28,7 @@ test("75% ordered coverage with a spoken ending, no advancement on a prefix or s
   assert.ok(ready("Yes, please", "uh yes yes please"));
   assert.ok(ready("We should go home.", "we should we should go we should go home"));
   assert.ok(ready("We should go home.", "we should go home we should go home"));
-  assert.ok(!ready("We should go home.", "we should go home we should"));
+  assert.ok(ready("We should go home.", "we should go home we should"));
   assert.ok(!ready("Can I go go?", "can I go"));
 });
 
@@ -44,7 +45,16 @@ test("recognition languages, punctuation, accents and scripts", () => {
   assert.ok(ready("नमस्ते दुनिया", "नमस्ते दुनिया", "hi"));
 });
 
-function listen(t) {
+test("green word indices preserve gaps, contractions, punctuation and repeats", () => {
+  const text = "I’m sure, very very sure.";
+  const words = scriptWords(text, "en-NZ");
+  assert.deepEqual(words.map(w => text.slice(w.start, w.end)), ["I’m", "sure", "very", "very", "sure"]);
+  const match = spoken => lineMatch(words, lineTokens(spoken, "en-NZ"));
+  assert.deepEqual(match("I am sure very sure"), { matchedWords: [0, 1, 2, 4], progress: 0.8, ready: true });
+  assert.deepEqual(match("I sure very sure").matchedWords, [1, 2, 4]);
+});
+
+function listen(t, script = "Can you hear me?") {
   t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
   const sessions = [];
   const events = [];
@@ -53,7 +63,7 @@ function listen(t) {
     abort() { this.aborted = true; this.onerror({ error: "aborted" }); this.onend(); }
     result(text, isFinal = true) { this.onresult({ results: [{ 0: { transcript: text }, isFinal }] }); }
   }
-  const stop = listenForLine(Speech, "Can you hear me?", "en-NZ", {
+  const stop = listenForLine(Speech, script, "en-NZ", {
     listening: () => events.push("listening"),
     match: (value) => events.push(value),
     complete: () => events.push("complete"),
@@ -66,7 +76,7 @@ function listen(t) {
 test("interim revisions never add up to a phantom final match", t => {
   const { sessions: [s], events, tick } = listen(t);
   s.result("can you hear me", false);
-  tick(2000);
+  tick(350);
   s.result("can you hear", false);
   s.result("me");
   s.onspeechend();
@@ -81,6 +91,18 @@ test("interim revisions never add up to a phantom final match", t => {
   s.result("can you hear me");
   tick(5000);
   assert.equal(events.filter(e => e === "complete").length, 1);
+});
+
+test("stable 80% interim result advances once and reports the actual matches", t => {
+  const { sessions: [s], events, tick } = listen(t, "Can you still hear me?");
+  s.result("can you hear", false);
+  tick(1000);
+  assert.equal(events.at(-1), 0.6);
+  s.result("can you hear me", false);
+  assert.equal(events.at(-1), 0.8);
+  tick(900);
+  assert.equal(events.at(-1), "complete");
+  assert.ok(s.aborted);
 });
 
 test("a restart during the reply delay holds the partner back", t => {
@@ -139,9 +161,16 @@ test("partner playback stops at the boundary and ignores later media events", as
   globalThis.requestAnimationFrame = () => 1;
   globalThis.cancelAnimationFrame = () => {};
   t.after(() => { delete globalThis.requestAnimationFrame; delete globalThis.cancelAnimationFrame; });
-  const stop = playLine(media, { startMs: 5000, endMs: 6500 }, complete, assert.fail);
+  const onTime = t.mock.fn();
+  const stop = playLine(media, { startMs: 5000, endMs: 6500 }, complete, assert.fail, onTime);
   await Promise.resolve();
   assert.equal(media.currentTime, 5);
+  assert.equal(onTime.mock.callCount(), 0);
+  media.seeking = false;
+  media.currentTime = 5.25;
+  media.dispatchEvent(new Event("timeupdate"));
+  assert.deepEqual(onTime.mock.calls[0].arguments, [5250]);
+  media.seeking = true;
   media.currentTime = 6.5;
   media.dispatchEvent(new Event("timeupdate"));
   assert.equal(complete.mock.callCount(), 0);

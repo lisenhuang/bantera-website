@@ -4,6 +4,8 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Turn } from "@/lib/role-play";
 import { playLine, timedTurn } from "@/lib/role-play-audio";
 import { browserRecognition, listenForLine } from "@/lib/role-play-listener";
+import { activeUnitAt, mapCueWords, type TimedWord } from "@/lib/subtitle-words";
+import { DialogueTranscript } from "./dialogue-transcript";
 
 type Phase = "choose" | "starting" | "listen" | "timed" | "partner" | "example" | "paused" | "done";
 const roles = ["Speaker A", "Speaker B"];
@@ -11,7 +13,7 @@ const primary = "w-full rounded-2xl bg-amber-400 px-5 py-4 font-black text-slate
 const secondary = "rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm font-bold text-slate-700 hover:border-amber-400";
 const subscribe = () => () => {};
 
-export function RolePlayer({ turns, language, src }: { turns: Turn[]; language: string; src: string }) {
+export function RolePlayer({ turns, language, src, wordTiming }: { turns: Turn[]; wordTiming?: TimedWord[] | null; language: string; src: string }) {
   const supported = useSyncExternalStore(subscribe, () => Boolean(browserRecognition()), () => true);
   const [timed, setTimed] = useState(false);
   const [role, setRole] = useState(0);
@@ -23,8 +25,8 @@ export function RolePlayer({ turns, language, src }: { turns: Turn[]; language: 
   const cancel = useRef<(() => void) | undefined>(undefined);
   const useTimer = timed || !supported;
   const mine = index % 2 === role;
-  const turn = turns[index];
-  const next = turns[index + 1];
+  const [matches, setMatches] = useState<Record<number, number[]>>({});
+  const [playback, setPlayback] = useState<{ words: ReturnType<typeof mapCueWords>; unit: number } | null>(null);
 
   function pause(reason = "") {
     cancel.current?.();
@@ -51,6 +53,7 @@ export function RolePlayer({ turns, language, src }: { turns: Turn[]; language: 
   function run(i: number, example = false, timer = useTimer) {
     cancel.current?.();
     setProgress(0);
+    setPlayback(null);
     setHint("");
     if (i >= turns.length) {
       setPhase("done");
@@ -60,14 +63,24 @@ export function RolePlayer({ turns, language, src }: { turns: Turn[]; language: 
     const cue = turns[i];
     if (i % 2 !== role || example) {
       setPhase(example ? "example" : "partner");
+      const words = mapCueWords(cue.text, wordTiming, cue);
+      let lastUnit: number | null = null;
       cancel.current = playLine(media.current!, cue, () => {
         // Let the last sound leave the speakers before opening the microphone.
+        setPlayback(null);
         const gap = setTimeout(() => run(example ? i : i + 1, false, timer), 220);
         cancel.current = () => clearTimeout(gap);
-      }, () => pause("Couldn’t play the lesson audio. Check your connection and resume."));
+      }, () => pause("Couldn’t play the lesson audio. Check your connection and resume."), ms => {
+        const unit = activeUnitAt(words.units, ms);
+        if (lastUnit !== unit) {
+          lastUnit = unit;
+          setPlayback(unit === null ? null : { words, unit });
+        }
+      });
       return;
     }
 
+    setMatches(previous => ({ ...previous, [i]: [] }));
     const Recognition = browserRecognition();
     if (timer || !Recognition) {
       setPhase("timed");
@@ -77,7 +90,8 @@ export function RolePlayer({ turns, language, src }: { turns: Turn[]; language: 
     setPhase("starting");
     cancel.current = listenForLine(Recognition, cue.text, language, {
       listening: () => setPhase("listen"),
-      match: (amount, partial) => {
+      match: (amount, partial, words) => {
+        setMatches(previous => ({ ...previous, [i]: words }));
         setProgress(amount);
         setHint(partial ? "Take your time. Keep going or say the line again." : "");
       },
@@ -131,17 +145,17 @@ export function RolePlayer({ turns, language, src }: { turns: Turn[]; language: 
             </label>}
             <p className="text-sm leading-6 text-slate-600">
               {useTimer ? `${supported ? "" : "Speech recognition is unavailable here. "}Timed mode gives you a longer gap to read each line without a microphone.`
-                : "Read the highlighted line. Pause or repeat yourself as needed. Your partner replies when you finish."}
+                : "Read the current line aloud. Recognized words turn green. Your partner takes over at 80%."}
             </p>
             {!useTimer && <p className="text-xs leading-5 text-slate-500">Your browser may send audio to its speech service. Bantera doesn’t store your voice or transcript.</p>}
           </div>
-          <button type="button" className={primary} onClick={() => start(0)}>Start {useTimer ? "timed " : ""}role-play →</button>
+          <button type="button" className={primary} onClick={() => { setMatches({}); start(0); }}>Start {useTimer ? "timed " : ""}role-play →</button>
         </section>
       ) : phase === "done" ? (
         <section className="space-y-5 rounded-3xl bg-slate-950 p-6 text-center text-white">
           <h2 role="status" className="text-3xl font-black">Scene complete</h2>
           <p className="text-slate-300">You played {roles[role]}. Try the other side of the conversation.</p>
-          <button type="button" className={primary} onClick={() => start(0)}>Practise again</button>
+          <button type="button" className={primary} onClick={() => { setMatches({}); start(0); }}>Practise again</button>
           <button type="button" className="p-3 font-bold" onClick={() => { setRole(1 - role); setPhase("choose"); }}>Switch roles</button>
         </section>
       ) : (
@@ -153,19 +167,12 @@ export function RolePlayer({ turns, language, src }: { turns: Turn[]; language: 
           <div className="h-1 overflow-hidden rounded-full bg-slate-200" aria-hidden="true">
             <div className="h-full bg-amber-400 transition-all" style={{ width: `${100 * (index + 1) / turns.length}%` }} />
           </div>
-          <div className={`rounded-3xl p-5 sm:p-7 ${mine ? "border-2 border-amber-400 bg-amber-50" : "bg-slate-950 text-white"}`}>
-            <div className="flex flex-wrap items-center justify-between gap-2 text-sm font-bold">
-              <span>{mine ? "Your turn" : roles[index % 2]}</span>
-              <span role="status" className="flex items-center gap-2">
-                {phase === "listen" && <span className="size-2.5 rounded-full bg-emerald-600 motion-safe:animate-pulse" />}
-                {status}
-              </span>
-            </div>
-            <p key={index} dir="auto" lang={language} className="my-5 text-2xl leading-relaxed font-bold wrap-anywhere sm:text-3xl sm:leading-relaxed">{turn.text}</p>
-            {mine && <div className="h-1.5 overflow-hidden rounded-full bg-amber-200" aria-hidden="true">
-              <div className="h-full bg-emerald-600 motion-safe:transition-all" style={{ width: `${100 * progress}%` }} />
-            </div>}
+          <div className="flex items-center justify-between gap-3 text-sm font-semibold">
+            <span role="status">{status}</span>
+            {mine && !useTimer && phase !== "example" && <span>{Math.floor(progress * 100)}% matched · 80% goal</span>}
           </div>
+          {mine && phase !== "example" && <progress aria-label={useTimer ? "Timed reading turn" : "Words matched"}
+            value={progress} max={1} className={`block h-1.5 w-full ${useTimer ? "accent-amber-500" : "accent-emerald-600"}`} />}
           {hint && <p role="status" className="text-sm leading-6 text-slate-700">{hint}</p>}
           {phase === "paused" ? (
             <div className="grid gap-2">
@@ -180,12 +187,12 @@ export function RolePlayer({ turns, language, src }: { turns: Turn[]; language: 
               <button type="button" className={secondary} onClick={() => run(index + 1)}>Skip line</button>
             </div>
           )}
-          {next && <div className="px-2 text-slate-600">
-            <p className="mb-1 text-xs font-bold uppercase tracking-wider">Next · {mine ? roles[(index + 1) % 2] : "You"}</p>
-            <p dir="auto" lang={language} className="line-clamp-3 leading-7">{next.text}</p>
-          </div>}
         </section>
       )}
+      <DialogueTranscript turns={turns} language={language} role={role}
+        active={phase === "choose" || phase === "done" ? null : index}
+        matches={phase === "choose" ? {} : matches}
+        playback={phase === "partner" || phase === "example" ? playback : null} />
     </>
   );
 }

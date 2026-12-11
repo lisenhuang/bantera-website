@@ -45,27 +45,56 @@ export function lineTokens(text: string, language: string) {
   return clean.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]|(?:(?![\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}])[\p{L}\p{M}\p{N}])+/gu) ?? [];
 }
 
-// Ordered coverage tolerates restarts, filler words and duplicated phrases.
-// Anchor completion at the last word so a long pause at 75% never cues a reply.
-export function lineMatch(expected: string[], heard: string[]) {
-  const n = expected.length;
-  if (!n) return { progress: 0, ready: false };
-  const scores = new Uint32Array(n + 1);
-  let ending = 0;
-  const recent = heard.slice(-Math.max(12, n * 2));
-  for (const [i, word] of recent.entries()) {
-    let diagonal = 0;
-    for (let j = 1; j <= n; j++) {
-      const old = scores[j];
-      if (word === expected[j - 1]) {
-        scores[j] = diagonal + 1;
-        if (j === n && i === recent.length - 1) ending = scores[j];
-      } else scores[j] = Math.max(scores[j], scores[j - 1]);
-      diagonal = old;
+// Keep display offsets so a recognition result can mark the original spelling.
+export function scriptWords(text: string, language: string) {
+  const segments = typeof Intl.Segmenter === "function"
+    ? Array.from(new Intl.Segmenter(language, { granularity: "word" }).segment(text))
+        .filter(part => part.isWordLike)
+    : Array.from(text.matchAll(/[\p{L}\p{M}\p{N}]+(?:['’ʼ][\p{L}\p{M}\p{N}]+)*/gu),
+        match => ({ segment: match[0], index: match.index }));
+  return segments.map(({ segment, index }) => ({
+    start: index, end: index + segment.length, tokens: lineTokens(segment, language),
+  })).filter(word => word.tokens.length);
+}
+
+// Align whole display words in order. An expanded contraction still earns one
+// highlight, and skipped or repeated words cannot earn credit for another slot.
+export function lineMatch(expected: ReturnType<typeof scriptWords>, heard: string[]) {
+  const recent = heard.slice(-Math.max(12, expected.reduce((n, w) => n + w.tokens.length, 0) * 2));
+  const width = recent.length + 1;
+  let previous = new Uint32Array(width);
+  let current = new Uint32Array(width);
+  const moves = new Uint8Array(expected.length * width);
+  for (let i = 0; i < expected.length; i++) {
+    const tokens = expected[i].tokens;
+    for (let j = 1; j < width; j++) {
+      const start = j - tokens.length;
+      const matched = start >= 0 && tokens.every((t, k) => t === recent[start + k])
+        ? previous[start] + 1 : 0;
+      if (matched > previous[j] && matched > current[j - 1]) {
+        current[j] = matched;
+        moves[i * width + j] = 2;
+      } else if (current[j - 1] > previous[j]) {
+        current[j] = current[j - 1];
+        moves[i * width + j] = 1;
+      } else {
+        current[j] = previous[j];
+      }
     }
+    [previous, current] = [current, previous];
   }
-  // If the same score fits a prefix, the final word may be a repeat of
-  // one earlier in the line ("very, very"). Wait for the second occurrence.
-  const ready = ending >= Math.ceil(n * 0.75) && ending > scores[n - 1];
-  return { progress: ready ? 1 : Math.min(scores[n] / n, 0.95), ready };
+  const matchedWords: number[] = [];
+  let j = recent.length;
+  for (let i = expected.length - 1; i >= 0 && j > 0;) {
+    const move = moves[i * width + j];
+    if (move === 1) { j--; continue; }
+    if (move === 2) {
+      matchedWords.push(i);
+      j -= expected[i].tokens.length;
+    }
+    i--;
+  }
+  matchedWords.reverse();
+  const progress = expected.length ? matchedWords.length / expected.length : 0;
+  return { matchedWords, progress, ready: progress >= 0.8 };
 }

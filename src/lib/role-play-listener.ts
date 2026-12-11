@@ -1,4 +1,4 @@
-import { lineMatch, lineTokens } from "./role-play.ts";
+import { lineMatch, lineTokens, scriptWords } from "./role-play.ts";
 
 type SpeechResult = { isFinal: boolean; 0: { transcript: string } };
 interface Recogniser {
@@ -31,14 +31,15 @@ const errors: Record<string, string> = {
 
 type Events = {
   listening: () => void;
-  match: (progress: number, hint: boolean) => void;
+  match: (progress: number, hint: boolean, matchedWords: number[]) => void;
   complete: () => void;
   pause: (reason: string) => void;
 };
 
 // One lifetime per learner turn. No transcript leaves this closure or enters UI state.
 export function listenForLine(Recognition: Recognition, text: string, language: string, events: Events) {
-  const expected = lineTokens(text, language);
+  const expected = scriptWords(text, language);
+  const historyLimit = Math.max(12, expected.reduce((n, w) => n + w.tokens.length, 0) * 2);
   let current: Recogniser | undefined;
   let stopped = false;
   let history: string[] = [];
@@ -115,8 +116,8 @@ export function listenForLine(Recognition: Recognition, text: string, language: 
       const match = lineMatch(expected, history.concat(heard));
       ready = match.ready;
       const final = parts.at(-1)?.isFinal === true;
-      events.match(match.progress, final && !ready);
-      if (final || ended) settle(final ? 650 : 900);
+      events.match(match.progress, final && !ready, match.matchedWords);
+      settle(final || ended ? 650 : 900);
     };
     speech.onerror = ({ error }) => {
       if (speech !== current || error === "no-speech") return;
@@ -129,7 +130,7 @@ export function listenForLine(Recognition: Recognition, text: string, language: 
         settle(650);
         return;
       }
-      history = history.concat(heard).slice(-Math.max(12, expected.length * 2));
+      history = history.concat(heard).slice(-historyLimit);
       quickEnds = Date.now() - started < 1200 && !heard.length ? quickEnds + 1 : 0;
       if (quickEnds >= 3) {
         fail("The microphone keeps disconnecting. Check your browser settings.");

@@ -2,7 +2,7 @@ import type { Turn } from "./role-play.ts";
 
 // Reuse one media element for the whole lesson, including on mobile browsers
 // that grant autoplay to a specific element after the initial user gesture.
-export function playLine(media: HTMLAudioElement, turn: Turn, complete: () => void, failed: () => void) {
+export function playLine(media: HTMLAudioElement, turn: Turn, complete: () => void, failed: () => void, onTime?: (ms: number) => void) {
   let active = true;
   let frame = 0;
   const watchdog = setTimeout(fail, turn.endMs - turn.startMs + 20000);
@@ -27,7 +27,10 @@ export function playLine(media: HTMLAudioElement, turn: Turn, complete: () => vo
     failed();
   }
   function check() {
-    if (active && !media.seeking && media.currentTime * 1000 >= turn.endMs) finish();
+    if (!active || media.seeking) return;
+    const ms = media.currentTime * 1000;
+    if (ms >= turn.endMs) finish();
+    else onTime?.(ms);
   }
   function tick() {
     check();
