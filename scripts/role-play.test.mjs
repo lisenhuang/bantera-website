@@ -197,3 +197,30 @@ test("timed mode leaves a reading gap and can be cancelled", t => {
   t.mock.timers.tick(200);
   assert.equal(done.mock.callCount(), 1);
 });
+
+test("the role player follows full script turns, even when main and short cues are identical", async () => {
+  const { rolePlayLesson } = await import("../src/lib/role-play-lesson.ts");
+  const cues = ["Hi, Tom.", "The warning light came on.", "Morning!", "Tell me more."].map(
+    (text, index) => ({ index, text, startMs: index * 1400, endMs: index * 1400 + 1300 }));
+  const lesson = { id: "test", transcriptCues: cues, transcriptShortCues: cues,
+    dialogueLines: ["Hi, Tom. The warning light came on.", "Morning! Tell me more."] };
+  const { turns } = rolePlayLesson(lesson);
+  assert.deepEqual(turns, [
+    { startMs: 0, endMs: 2700, text: lesson.dialogueLines[0] },
+    { startMs: 2800, endMs: 5500, text: lesson.dialogueLines[1] },
+  ]);
+  assert.equal(ready(turns[0].text, cues[0].text), false);
+  assert.equal(ready(turns[0].text, lesson.dialogueLines[0]), true);
+  assert.deepEqual(rolePlayLesson({ ...lesson, dialogueLines: ["different", "script"] }).turns,
+    dialogueTurns(cues));
+  assert.deepEqual(rolePlayLesson({ ...lesson, dialogueLines: [lesson.dialogueLines.join(" ")] }).turns, []);
+  assert.deepEqual(rolePlayLesson({ ...lesson, transcriptCues: [] }).turns, []);
+});
+
+test("joining fragments keeps text, timing gaps and the last speaker's full turn", async () => {
+  const { groupSpeakerTurns } = await import("../src/lib/role-play.ts");
+  const input = ["a", "b", "c", "d"].map((text, i) => ({ text, startMs: 10*i, endMs: 10*i+7 }));
+  const turns = groupSpeakerTurns(input, new Set([0, 20]));
+  assert.deepEqual(turns, [{ text: "a\nb", startMs: 0, endMs: 17 }, { text: "c\nd", startMs: 20, endMs: 37 }]);
+  assert.equal(input[0].text, "a");
+});

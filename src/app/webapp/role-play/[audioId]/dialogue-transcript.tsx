@@ -56,7 +56,7 @@ export function DialogueTranscript({ turns, language, role, active, matches, pla
             <li key={cue.startMs} ref={isActive ? current : undefined} aria-current={isActive ? "step" : undefined}
               className={`rounded-xl border-l-4 px-4 py-3 ${isActive ? "border-amber-500 bg-amber-50" : "border-transparent"}`}>
               <span className={`text-xs font-bold ${isActive ? "text-amber-900" : "text-slate-500"}`}>
-                {i + 1} · Speaker {i % 2 === 0 ? "A" : "B"}{mine ? " · You" : ""}{isActive ? " · Current line" : ""}
+                {i + 1} · Speaker {i % 2 === 0 ? "A" : "B"}{mine ? " · You" : ""}{isActive ? " · Current turn" : ""}
               </span>
               <p lang={language} dir="auto" className={`mt-1 whitespace-pre-wrap wrap-anywhere leading-relaxed ${isActive ? "text-xl font-semibold" : "text-base text-slate-700"}`}>{text}</p>
             </li>

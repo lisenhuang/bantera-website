@@ -2,8 +2,7 @@ import type { BanteraTranscriptCue } from "./bantera-api.ts";
 
 export type Turn = Pick<BanteraTranscriptCue, "text" | "startMs" | "endMs">;
 
-// The public API gives us alternating long dialogue turns without character IDs.
-// Never alternate the short cues: several can belong to one speaker.
+// Use the main subtitle track for timing. A cue can be just part of a speaker turn.
 export function dialogueTurns(cues: BanteraTranscriptCue[]): Turn[] {
   const turns = cues.filter(c => c.text.trim()).map(({ text, startMs, endMs }) => ({ text, startMs, endMs }));
   if (turns.length < 2 || turns.some((turn, i) =>
@@ -13,6 +12,20 @@ export function dialogueTurns(cues: BanteraTranscriptCue[]): Turn[] {
   return turns.map((turn, i) => ({
     ...turn, endMs: Math.min(turn.endMs, turns[i + 1]?.startMs ?? Infinity),
   }));
+}
+
+export function groupSpeakerTurns(cues: Turn[], starts: ReadonlySet<number>): Turn[] {
+  const turns: Turn[] = [];
+  for (const cue of cues) {
+    const last = turns.at(-1);
+    if (!last || starts.has(cue.startMs)) {
+      turns.push({ ...cue });
+    } else {
+      last.text += "\n" + cue.text;
+      last.endMs = cue.endMs;
+    }
+  }
+  return turns;
 }
 
 export function recognitionLanguage(code: string) {

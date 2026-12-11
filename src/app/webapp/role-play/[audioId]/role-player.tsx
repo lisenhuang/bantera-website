@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import type { Turn } from "@/lib/role-play";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { groupSpeakerTurns, type Turn } from "@/lib/role-play";
 import { playLine, timedTurn } from "@/lib/role-play-audio";
 import { browserRecognition, listenForLine } from "@/lib/role-play-listener";
 import { activeUnitAt, mapCueWords, type TimedWord } from "@/lib/subtitle-words";
@@ -13,7 +13,10 @@ const primary = "w-full rounded-2xl bg-amber-400 px-5 py-4 font-black text-slate
 const secondary = "rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm font-bold text-slate-700 hover:border-amber-400";
 const subscribe = () => () => {};
 
-export function RolePlayer({ turns, language, src, wordTiming }: { turns: Turn[]; wordTiming?: TimedWord[] | null; language: string; src: string }) {
+export function RolePlayer({ sourceTurns, adjustable, language, src, wordTiming }: { sourceTurns: Turn[]; adjustable: boolean; wordTiming?: TimedWord[] | null; language: string; src: string }) {
+  const [starts, setStarts] = useState(() => new Set(sourceTurns.map(cue => cue.startMs)));
+  const turns = useMemo(() => adjustable ? groupSpeakerTurns(sourceTurns, starts) : sourceTurns,
+    [adjustable, sourceTurns, starts]);
   const supported = useSyncExternalStore(subscribe, () => Boolean(browserRecognition()), () => true);
   const [timed, setTimed] = useState(false);
   const [role, setRole] = useState(0);
@@ -124,8 +127,26 @@ export function RolePlayer({ turns, language, src, wordTiming }: { turns: Turn[]
         <section className="space-y-5">
           <div>
             <h2 className="text-3xl font-black tracking-tight">Choose your role</h2>
-            <p className="mt-2 text-sm leading-6 text-slate-600">Take alternate lines with the original recording. Speaker A goes first.</p>
+            <p className="mt-2 text-sm leading-6 text-slate-600">Take turns with the original recording. Speaker A goes first.</p>
           </div>
+          {adjustable && sourceTurns.length > 2 && <details className="rounded-xl border border-slate-200 bg-white px-4 py-3">
+            <summary className="cursor-pointer text-sm font-bold">Adjust speaker turns</summary>
+            <p className="my-2 text-sm text-slate-600">Check the start of each new speaker’s turn. Uncheck a cue to keep it with the previous speaker.</p>
+            <fieldset className="max-h-52 space-y-1 overflow-auto">
+              <legend className="sr-only">Starts of speaker turns</legend>
+              {sourceTurns.map((cue, i) => <label key={cue.startMs} className="flex items-baseline gap-2 py-1 text-sm">
+                <input type="checkbox" checked={starts.has(cue.startMs)}
+                  disabled={i === 0 || (starts.size === 2 && starts.has(cue.startMs))}
+                  onChange={event => {
+                    const next = new Set(starts);
+                    if (event.target.checked) next.add(cue.startMs);
+                    else next.delete(cue.startMs);
+                    setStarts(next);
+                  }} />
+                <span>{i + 1}. {cue.text}</span>
+              </label>)}
+            </fieldset>
+          </details>}
           <fieldset className="space-y-3">
             <legend className="sr-only">Your part in the dialogue</legend>
             {roles.map((name, i) => (
@@ -145,7 +166,7 @@ export function RolePlayer({ turns, language, src, wordTiming }: { turns: Turn[]
             </label>}
             <p className="text-sm leading-6 text-slate-600">
               {useTimer ? `${supported ? "" : "Speech recognition is unavailable here. "}Timed mode gives you a longer gap to read each line without a microphone.`
-                : "Read the current line aloud. Recognized words turn green. Your partner takes over at 80%."}
+                : "Read your whole turn aloud. Recognized words turn green. Your partner takes over at 80% of the turn."}
             </p>
             {!useTimer && <p className="text-xs leading-5 text-slate-500">Your browser may send audio to its speech service. Bantera doesn’t store your voice or transcript.</p>}
           </div>
@@ -162,7 +183,7 @@ export function RolePlayer({ turns, language, src, wordTiming }: { turns: Turn[]
         <section className="space-y-4">
           <div className="flex items-center justify-between text-sm font-semibold text-slate-600">
             <span>Playing {roles[role]}</span>
-            <span className="tabular-nums">Line {index + 1} of {turns.length}</span>
+            <span className="tabular-nums">Turn {index + 1} of {turns.length}</span>
           </div>
           <div className="h-1 overflow-hidden rounded-full bg-slate-200" aria-hidden="true">
             <div className="h-full bg-amber-400 transition-all" style={{ width: `${100 * (index + 1) / turns.length}%` }} />

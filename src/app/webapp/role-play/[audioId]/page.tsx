@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { audioTitle, getPublicAudio } from "@/lib/bantera-api";
-import { dialogueTurns, recognitionLanguage } from "@/lib/role-play";
+import { recognitionLanguage } from "@/lib/role-play";
+import { rolePlayLesson } from "@/lib/role-play-lesson";
 import { RolePlayer } from "./role-player";
 
 export const dynamic = "force-dynamic";
@@ -15,7 +16,7 @@ export default async function RolePlayPage({ params }: { params: Promise<{ audio
   const { audioId } = await params;
   const audio = await getPublicAudio(audioId);
   if (!audio) notFound();
-  const turns = dialogueTurns(audio.transcriptCues);
+  const { turns, adjustable } = rolePlayLesson(audio);
   return (
     <main className="min-h-screen bg-linear-to-b from-orange-50 via-white to-slate-50 text-slate-950">
       <div className="mx-auto max-w-xl px-4 py-5 sm:py-10">
@@ -26,7 +27,7 @@ export default async function RolePlayPage({ params }: { params: Promise<{ audio
         </div>
         <h1 className="mb-5 text-xl font-black tracking-tight">{audioTitle(audio.originalFileName)}</h1>
         {turns.length ? (
-          <RolePlayer key={audio.id} turns={turns} wordTiming={audio.wordTiming} language={recognitionLanguage(audio.transcriptLanguageCode)}
+          <RolePlayer key={audio.id} sourceTurns={turns} adjustable={adjustable} wordTiming={audio.wordTiming} language={recognitionLanguage(audio.transcriptLanguageCode)}
             src={`/api/public-audio/${audio.id}/file`} />
         ) : <p>Role-play needs two or more timed lines. You can still practise with Shadowing.</p>}
       </div>

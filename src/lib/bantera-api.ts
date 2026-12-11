@@ -30,6 +30,7 @@ export type BanteraPublicAudio = {
   transcriptLanguage: string;
   transcriptLanguageCode: string;
   transcriptCues: BanteraTranscriptCue[];
+  dialogueLines?: string[] | null;
   transcriptShortCues?: BanteraTranscriptCue[] | null;
   wordTiming?: BanteraWordTiming[] | null;
   isPublic: boolean;

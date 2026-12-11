@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 
 import { JsonLd } from "@/components/json-ld";
 import { audioTitle, getPublicAudio, type BanteraPublicAudio } from "@/lib/bantera-api";
-import { dialogueTurns } from "@/lib/role-play";
+import { rolePlayLesson } from "@/lib/role-play-lesson";
 import { SITE_URL } from "@/lib/site-content";
 import { ShadowingPlayer } from "./shadowing-player";
 
@@ -104,7 +104,7 @@ export default async function ShadowingPage({ params }: PageProps) {
           </div>
         </div>
 
-        {dialogueTurns(audio.transcriptCues).length > 0 && (
+        {rolePlayLesson(audio).turns.length > 0 && (
           <Link href={`/webapp/role-play/${audio.id}`} prefetch={false}
             className="mt-6 flex items-center gap-3 rounded-2xl border border-amber-300 bg-amber-100 px-4 py-3 transition hover:bg-amber-200">
             <svg aria-hidden="true" className="size-6 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8">
