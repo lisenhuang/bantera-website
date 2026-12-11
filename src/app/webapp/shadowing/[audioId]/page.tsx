@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 
 import { JsonLd } from "@/components/json-ld";
 import { audioTitle, getPublicAudio, type BanteraPublicAudio } from "@/lib/bantera-api";
+import { dialogueTurns } from "@/lib/role-play";
 import { SITE_URL } from "@/lib/site-content";
 import { ShadowingPlayer } from "./shadowing-player";
 
@@ -103,8 +104,20 @@ export default async function ShadowingPage({ params }: PageProps) {
           </div>
         </div>
 
+        {dialogueTurns(audio.transcriptCues).length > 0 && (
+          <Link href={`/webapp/role-play/${audio.id}`} prefetch={false}
+            className="mt-6 flex items-center gap-3 rounded-2xl border border-amber-300 bg-amber-100 px-4 py-3 transition hover:bg-amber-200">
+            <svg aria-hidden="true" className="size-6 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8">
+              <rect x="9" y="2" width="6" height="13" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8" />
+            </svg>
+            <span className="grow"><strong className="block">Try role-play</strong>
+              <span className="text-sm text-slate-700">Choose a part and take turns hands-free.</span></span>
+            <span aria-hidden="true">→</span>
+          </Link>
+        )}
+
         {/* Player */}
-        <div className="mt-8">
+        <div className="mt-5">
           <ShadowingPlayer audio={audio} />
         </div>
 
