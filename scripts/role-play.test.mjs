@@ -217,6 +217,31 @@ test("the role player follows full script turns, even when main and short cues a
   assert.deepEqual(rolePlayLesson({ ...lesson, transcriptCues: [] }).turns, []);
 });
 
+test("Maya's introduction stays together and the reply goes to the other role", async () => {
+  const { rolePlayLesson } = await import("../src/lib/role-play-lesson.ts");
+  const dialogueLines = ["I need coffee before work.", "I'm Maya, by the way.",
+    "I work at the book shop across the street.", "Nice to meet you, Maya."];
+  const transcriptCues = dialogueLines.map((text, index) => ({
+    index, text, startMs: index * 1000, endMs: index * 1000 + 800,
+    speakerId: [2, 1, 1, 2][index], turnId: [1, 2, 2, 3][index],
+  }));
+  const lesson = { id: "coffee", dialogueLines, transcriptCues };
+  assert.deepEqual(rolePlayLesson(lesson), {
+    adjustable: false,
+    turns: [
+      { startMs: 0, endMs: 800, text: dialogueLines[0] },
+      { startMs: 1000, endMs: 2800, text: dialogueLines.slice(1, 3).join("\n") },
+      { startMs: 3000, endMs: 3800, text: dialogueLines[3] },
+    ],
+  });
+  assert.equal(transcriptCues.length, 4);
+  for (const change of [{ speakerId: null }, { speakerId: 3 }, { turnId: 3 }]) {
+    const incomplete = transcriptCues.map((cue, i) => i === 2 ? { ...cue, ...change } : cue);
+    assert.deepEqual(rolePlayLesson({ ...lesson, transcriptCues: incomplete }),
+      { turns: dialogueTurns(incomplete), adjustable: true });
+  }
+});
+
 test("joining fragments keeps text, timing gaps and the last speaker's full turn", async () => {
   const { groupSpeakerTurns } = await import("../src/lib/role-play.ts");
   const input = ["a", "b", "c", "d"].map((text, i) => ({ text, startMs: 10*i, endMs: 10*i+7 }));
