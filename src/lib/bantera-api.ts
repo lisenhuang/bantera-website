@@ -5,6 +5,8 @@ export type BanteraTranscriptCue = {
   startMs: number;
   endMs: number;
   text: string;
+  speakerId?: 1 | 2 | null;
+  turnId?: number | null;
 };
 
 /** Title shown for an audio: its file name without the extension, as in the app. */

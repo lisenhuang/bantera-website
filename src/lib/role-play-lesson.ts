@@ -34,8 +34,26 @@ function scriptTurns(cues: Turn[], lines: string[]): Turn[] | null {
   return index === cues.length ? turns : null;
 }
 
+// Speaker A is the first voice, even when the script opens with Speaker 2.
+// Only alternate roles after collapsing all fragments of each speaking turn.
+function speakerStarts(track: Lesson["transcriptCues"]) {
+  const starts = new Set<number>();
+  const hasTurnIds = track.some(cue => cue.text.trim() && cue.turnId != null);
+  let previous: number | undefined;
+  for (const { text, speakerId, turnId, startMs } of track) {
+    if (!text.trim()) continue;
+    if (speakerId !== 1 && speakerId !== 2) return null;
+    if (speakerId !== previous) starts.add(startMs);
+    if (hasTurnIds && turnId !== starts.size) return null;
+    previous = speakerId;
+  }
+  return starts.size >= 2 ? starts : null;
+}
+
 export function rolePlayLesson(audio: Lesson) {
   const cues = dialogueTurns(audio.transcriptCues);
+  const starts = speakerStarts(audio.transcriptCues);
+  if (starts) return { turns: groupSpeakerTurns(cues, starts), adjustable: false };
   if (audio.id === repairLesson.id) {
     const track = audio.transcriptCues.map(c => [c.startMs, c.endMs, c.text]);
     if (createHash("sha256").update(JSON.stringify(track)).digest("hex") === repairLesson.digest) {
