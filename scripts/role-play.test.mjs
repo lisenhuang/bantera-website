@@ -235,7 +235,9 @@ test("Maya's introduction stays together and the reply goes to the other role", 
     ],
   });
   assert.equal(transcriptCues.length, 4);
-  for (const change of [{ speakerId: null }, { speakerId: 3 }, { turnId: 3 }]) {
+  const speakersOnly = transcriptCues.map(cue => ({ ...cue, turnId: null }));
+  assert.deepEqual(rolePlayLesson({ ...lesson, transcriptCues: speakersOnly }), rolePlayLesson(lesson));
+  for (const change of [{ speakerId: null }, { speakerId: 3 }, { turnId: 3 }, { turnId: null }]) {
     const incomplete = transcriptCues.map((cue, i) => i === 2 ? { ...cue, ...change } : cue);
     assert.deepEqual(rolePlayLesson({ ...lesson, transcriptCues: incomplete }),
       { turns: dialogueTurns(incomplete), adjustable: true });

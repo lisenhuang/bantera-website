@@ -38,12 +38,13 @@ function scriptTurns(cues: Turn[], lines: string[]): Turn[] | null {
 // Only alternate roles after collapsing all fragments of each speaking turn.
 function speakerStarts(track: Lesson["transcriptCues"]) {
   const starts = new Set<number>();
+  const hasTurnIds = track.some(cue => cue.text.trim() && cue.turnId != null);
   let previous: number | undefined;
   for (const { text, speakerId, turnId, startMs } of track) {
     if (!text.trim()) continue;
     if (speakerId !== 1 && speakerId !== 2) return null;
     if (speakerId !== previous) starts.add(startMs);
-    if (turnId != null && turnId !== starts.size) return null;
+    if (hasTurnIds && turnId !== starts.size) return null;
     previous = speakerId;
   }
   return starts.size >= 2 ? starts : null;
